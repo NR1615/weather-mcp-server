@@ -104,3 +104,57 @@ async def test_get_active_alerts_count_raises_when_api_fails(monkeypatch):
 
     with pytest.raises(ToolError):
         await weather.get_active_alerts_count()
+
+
+FORECAST_URL = f"{weather.NWS_API_BASE}/gridpoints/MTR/85,105/forecast"
+
+# Answer 1: the fake website says "the forecast is at this link"
+POINTS_RESPONSE = {"properties": {"forecast": FORECAST_URL}}
+
+# Answer 2: the fake website gives 7 forecast periods
+FORECAST_RESPONSE = {
+    "properties": {
+        "periods": [
+            {
+                "name": f"Day {i}",
+                "temperature": 60,
+                "temperatureUnit": "F",
+                "windSpeed": "10 mph",
+                "shortForecast": "Sunny",
+            }
+            for i in range(1, 8)
+        ]
+    }
+}
+
+
+async def test_get_forecast(monkeypatch):
+    calls = []
+
+    # The fake actor that knows TWO lines
+    async def fake_nws(url):
+        calls.append(url)
+        if "/points/" in url:
+            return POINTS_RESPONSE  # question 1 gets the link
+        return FORECAST_RESPONSE  # question 2 gets the forecast
+
+    monkeypatch.setattr(weather, "make_nws_request", fake_nws)
+
+    result = await weather.get_forecast(37.77, -122.42)
+
+    assert "Period: Day 1" in result
+    assert "Temperature: 60" in result
+    assert "Weather: Sunny" in result
+    assert result.count("Period:") == 5  # 7 periods given, only 5 shown
+    assert calls == [f"{weather.NWS_API_BASE}/points/37.77,-122.42", FORECAST_URL]
+
+
+async def test_get_forecast_outside_us(monkeypatch):
+    # The fake website fails, like it does for Paris
+    async def fake_nws(url):
+        return None
+
+    monkeypatch.setattr(weather, "make_nws_request", fake_nws)
+
+    with pytest.raises(ToolError):
+        await weather.get_forecast(48.85, 2.35)

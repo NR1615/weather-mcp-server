@@ -78,6 +78,39 @@ async def get_active_alerts_count() -> dict:
     return {"total_active_alerts": data["total"]}
 
 
+@mcp.tool()
+async def get_forecast(latitude: float, longitude: float) -> str:
+    """Get the weather forecast for a US location.
+    Args:
+    latitude: Latitude of the location (e.g. 37.77 for San Francisco).
+    longitude: Longitude of the location (e.g. -122.42 for San Francisco).
+    """
+    points = await make_nws_request(f"{NWS_API_BASE}/points/{latitude},{longitude}")
+    if not points or "properties" not in points:
+        raise ToolError("Unable to fetch forecast")
+
+    forecast_url = points["properties"].get("forecast")
+    if not forecast_url:
+        raise ToolError("Unable to fetch forecast URL")
+
+    forecast_data = await make_nws_request(forecast_url)
+    if not forecast_data or "properties" not in forecast_data:
+        raise ToolError("Unable to fetch forecast")
+
+    required_data = forecast_data["properties"].get("periods", [])[:5]
+    if not required_data:
+        raise ToolError("Unable to fetch forecast periods")
+
+    return "\n---\n".join(
+        f"Period: {period.get('name', 'Unknown')}\n"
+        f"Temperature: {period.get('temperature', 'Unknown')}\n"
+        f"Wind Speed: {period.get('windSpeed', 'Unknown')}\n"
+        f"Temperature Unit: {period.get('temperatureUnit', 'Unknown')}\n"
+        f"Weather: {period.get('shortForecast', 'Unknown')}"
+        for period in required_data
+    )
+
+
 def main() -> None:
     """Run the server over stdio (the entry point for the `mcp-server` command)."""
     logger.info("Starting weather server...")
