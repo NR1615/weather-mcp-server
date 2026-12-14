@@ -1,5 +1,8 @@
 # Weather MCP Server
 
+[![CI](https://github.com/NR1615/weather-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/NR1615/weather-mcp-server/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that gives AI assistants live US weather alerts from the [National Weather Service](https://www.weather.gov/documentation/services-web-api). It ships as a small, non-root Docker image and includes a terminal chat client powered by a Groq-hosted LLM.
 
 Plug it into Claude Desktop, Claude Code, or any MCP client, then ask *"Are there any weather alerts in California right now?"*
@@ -28,8 +31,8 @@ The server uses the **stdio** transport: the client starts the container and tal
 Requires only [Docker](https://docs.docker.com/get-docker/).
 
 ```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/NR1615/weather-mcp-server.git
+cd weather-mcp-server
 docker build -t weather-mcp .
 ```
 
