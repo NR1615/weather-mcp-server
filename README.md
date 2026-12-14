@@ -1,0 +1,125 @@
+# Weather MCP Server
+
+A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that gives AI assistants live US weather alerts from the [National Weather Service](https://www.weather.gov/documentation/services-web-api). It ships as a small, non-root Docker image and includes a terminal chat client powered by a Groq-hosted LLM.
+
+Plug it into Claude Desktop, Claude Code, or any MCP client, then ask *"Are there any weather alerts in California right now?"*
+
+## Tools
+
+| Tool | Input | Returns |
+|---|---|---|
+| `get_alerts` | `state`: two-letter US state code (e.g. `CA`) | Every active alert for that state: event, area, severity, description and instructions |
+| `get_active_alerts_count` | none | Total number of active alerts across the US |
+
+## How it works
+
+```mermaid
+flowchart LR
+    U[You] --> C[MCP client<br/>Claude Desktop / Claude Code /<br/>mcp-weather-client]
+    C -- "JSON-RPC over stdio<br/>(docker run -i)" --> S[weather-mcp<br/>container]
+    S -- HTTPS --> N[api.weather.gov]
+    C -. "LLM calls<br/>(chat client only)" .-> G[Groq API]
+```
+
+The server uses the **stdio** transport: the client starts the container and talks to it over stdin/stdout, so the image exposes no network ports. Logs go to stderr so they never mix with protocol messages.
+
+## Quick start (Docker)
+
+Requires only [Docker](https://docs.docker.com/get-docker/).
+
+```bash
+git clone https://github.com/<your-username>/<repo-name>.git
+cd <repo-name>
+docker build -t weather-mcp .
+```
+
+### Use with Claude Code
+
+```bash
+claude mcp add weather -- docker run -i --rm weather-mcp
+```
+
+### Use with Claude Desktop
+
+Add this to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "weather": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "weather-mcp"]
+    }
+  }
+}
+```
+
+### Try it in the MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector docker run -i --rm weather-mcp
+```
+
+## The Docker image
+
+The [Dockerfile](Dockerfile) follows production practices:
+
+| Practice | How |
+|---|---|
+| Small image | A multi-stage build: `uv` and build tooling stay in the builder stage, and only the virtual environment and source reach the final image (about 55 MB compressed) |
+| Reproducible builds | Pinned base image (`python:3.13-slim`) and exact dependency versions from `uv.lock` (`uv sync --locked`) |
+| Fast rebuilds | Dependencies are installed before source code is copied, so code changes reuse the cached dependency layer |
+| Least privilege | The server runs as an unprivileged `appuser`, not root |
+| No secrets in the image | [`.dockerignore`](.dockerignore) excludes `.env`, `.git` and local build artifacts |
+| No dev tooling | `--no-dev` keeps pytest and ruff out of the runtime image |
+
+## Local development
+
+Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync                      # install dependencies, including dev tools
+uv run mcp-server            # start the server on stdio
+uv run pytest                # run the tests
+uv run ruff format .         # format the code
+uv run ruff check .          # lint the code
+```
+
+### Chat client
+
+The repo includes a terminal chat client that connects an LLM (via [Groq](https://console.groq.com)) to any MCP server:
+
+```bash
+cp .env.example .env         # then add your GROQ_API_KEY
+uv run mcp-weather-client mcp-server                         # local server
+uv run mcp-weather-client docker run -i --rm weather-mcp     # containerized server
+```
+
+## Project structure
+
+```text
+src/mcp_server/
+    weather.py      MCP server and its tools (entry point: mcp-server)
+    client.py       Groq-powered chat client (entry point: mcp-weather-client)
+tests/              Offline tests (the NWS API is faked)
+Dockerfile          Multi-stage, non-root production image
+.github/workflows/  CI: lint, tests, Docker build and smoke test
+```
+
+## Continuous integration
+
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that:
+
+1. Check formatting and lint with ruff.
+2. Run the test suite.
+3. Build the Docker image, confirm it runs as a non-root user, and send it a real MCP `initialize` request.
+
+## Roadmap
+
+- [ ] Publish a multi-architecture image (amd64 and arm64) to a container registry
+- [ ] Add a forecast tool using the NWS `/points` endpoint
+- [ ] Add a Streamable HTTP transport option for remote deployment
+
+## License
+
+[MIT](LICENSE)
