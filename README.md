@@ -12,6 +12,7 @@ Plug it into Claude Desktop, Claude Code, or any MCP client, then ask *"Are ther
 | Tool | Input | Returns |
 |---|---|---|
 | `get_alerts` | `state`: two-letter US state code (e.g. `CA`) | Every active alert for that state: event, area, severity, description and instructions |
+| `get_forecast` | `latitude`, `longitude` of a US location | The next five forecast periods: temperature, wind and conditions |
 | `get_active_alerts_count` | none | Total number of active alerts across the US |
 
 ## How it works
@@ -28,7 +29,13 @@ The server uses the **stdio** transport: the client starts the container and tal
 
 ## Quick start (Docker)
 
-Requires only [Docker](https://docs.docker.com/get-docker/).
+Requires only [Docker](https://docs.docker.com/get-docker/). A prebuilt image for both `linux/amd64` and `linux/arm64` is published to GitHub Container Registry on every push to `main`:
+
+```bash
+docker pull ghcr.io/nr1615/weather-mcp-server
+```
+
+The examples below use the prebuilt image. To build it yourself instead, run the following and use `weather-mcp` in place of `ghcr.io/nr1615/weather-mcp-server`:
 
 ```bash
 git clone https://github.com/NR1615/weather-mcp-server.git
@@ -39,7 +46,7 @@ docker build -t weather-mcp .
 ### Use with Claude Code
 
 ```bash
-claude mcp add weather -- docker run -i --rm weather-mcp
+claude mcp add weather -- docker run -i --rm ghcr.io/nr1615/weather-mcp-server
 ```
 
 ### Use with Claude Desktop
@@ -51,7 +58,7 @@ Add this to `claude_desktop_config.json`:
   "mcpServers": {
     "weather": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "weather-mcp"]
+      "args": ["run", "-i", "--rm", "ghcr.io/nr1615/weather-mcp-server"]
     }
   }
 }
@@ -60,7 +67,7 @@ Add this to `claude_desktop_config.json`:
 ### Try it in the MCP Inspector
 
 ```bash
-npx @modelcontextprotocol/inspector docker run -i --rm weather-mcp
+npx @modelcontextprotocol/inspector docker run -i --rm ghcr.io/nr1615/weather-mcp-server
 ```
 
 ## The Docker image
@@ -116,11 +123,13 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that
 1. Check formatting and lint with ruff.
 2. Run the test suite.
 3. Build the Docker image, confirm it runs as a non-root user, and send it a real MCP `initialize` request.
+4. On `main` only: build for `linux/amd64` and `linux/arm64` and publish to `ghcr.io/nr1615/weather-mcp-server`, tagged `latest` and with the commit SHA.
 
 ## Roadmap
 
-- [ ] Publish a multi-architecture image (amd64 and arm64) to a container registry
-- [ ] Add a forecast tool using the NWS `/points` endpoint
+- [x] Publish a multi-architecture image (amd64 and arm64) to a container registry
+- [x] Add a forecast tool using the NWS `/points` endpoint
+- [ ] Expose MCP resources and prompts
 - [ ] Add a Streamable HTTP transport option for remote deployment
 
 ## License
