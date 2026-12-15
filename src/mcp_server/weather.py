@@ -1,6 +1,7 @@
 """Weather MCP server: exposes US National Weather Service alerts as MCP tools."""
 
 import logging
+import os
 import re
 from typing import Any
 
@@ -131,9 +132,36 @@ def weather_briefing(state: str) -> str:
 
 
 def main() -> None:
-    """Run the server over stdio (the entry point for the `mcp-server` command)."""
-    logger.info("Starting weather server...")
-    mcp.run(transport="stdio")
+    """Run the server (the entry point for the `mcp-server` command).
+
+    Configured with environment variables, so the same code and image work
+    everywhere:
+
+        MCP_TRANSPORT  "stdio" (default) or "streamable-http"
+        HOST           address to listen on for HTTP (default 127.0.0.1;
+                       use 0.0.0.0 inside a container)
+        PORT           port to listen on for HTTP (default 8000)
+    """
+    transport = os.environ.get("MCP_TRANSPORT", "stdio")
+
+    if transport == "stdio":
+        logger.info("Starting weather server over stdio...")
+        mcp.run(transport="stdio")
+
+    elif transport == "streamable-http":
+        host = os.environ.get("HOST", "127.0.0.1")
+        port_text = os.environ.get("PORT", "8000")
+        if not port_text.isdigit():
+            raise SystemExit(f"PORT must be a number, got {port_text!r}")
+        port = int(port_text)
+
+        logger.info("Starting weather server on http://%s:%d/mcp", host, port)
+        mcp.run(transport="streamable-http", host=host, port=port)
+
+    else:
+        raise SystemExit(
+            f"Unknown MCP_TRANSPORT {transport!r}: use 'stdio' or 'streamable-http'"
+        )
 
 
 if __name__ == "__main__":

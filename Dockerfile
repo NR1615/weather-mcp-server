@@ -15,4 +15,7 @@ COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src /app/src
 USER appuser
 ENV PATH="/app/.venv/bin:$PATH"
+ENV HOST=0.0.0.0
+ENV PORT=8000
+EXPOSE 8000
 CMD ["mcp-server"]

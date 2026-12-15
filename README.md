@@ -71,6 +71,24 @@ Add this to `claude_desktop_config.json`:
 }
 ```
 
+### Run over HTTP
+
+By default the server speaks MCP over stdio, so a client on the same machine starts it. Set `MCP_TRANSPORT=streamable-http` to run it as a long-lived web service that clients reach over the network:
+
+```bash
+docker run --rm -p 8000:8000 -e MCP_TRANSPORT=streamable-http ghcr.io/nr1615/weather-mcp-server
+```
+
+The MCP endpoint is then `http://localhost:8000/mcp`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MCP_TRANSPORT` | `stdio` | `stdio` or `streamable-http` |
+| `HOST` | `127.0.0.1` locally, `0.0.0.0` in the image | Address to listen on (HTTP only) |
+| `PORT` | `8000` | Port to listen on (HTTP only) |
+
+> **Security note:** the HTTP endpoint has no authentication. Keep it on localhost or a private network until auth is added.
+
 ### Try it in the MCP Inspector
 
 ```bash
@@ -89,6 +107,7 @@ The [Dockerfile](Dockerfile) follows production practices:
 | Least privilege | The server runs as an unprivileged `appuser`, not root |
 | No secrets in the image | [`.dockerignore`](.dockerignore) excludes `.env`, `.git` and local build artifacts |
 | No dev tooling | `--no-dev` keeps pytest and ruff out of the runtime image |
+| Configurable at run time | One image serves stdio or HTTP, chosen with environment variables; `HOST=0.0.0.0` and `EXPOSE 8000` are set for container networking |
 
 ## Local development
 
@@ -129,7 +148,7 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that
 
 1. Check formatting and lint with ruff.
 2. Run the test suite.
-3. Build the Docker image, confirm it runs as a non-root user, and send it a real MCP `initialize` request.
+3. Build the Docker image, confirm it runs as a non-root user, and send it a real MCP `initialize` request over both stdio and HTTP.
 4. On `main` only: build for `linux/amd64` and `linux/arm64` and publish to `ghcr.io/nr1615/weather-mcp-server`, tagged `latest` and with the commit SHA.
 
 ## Roadmap
@@ -137,7 +156,8 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that
 - [x] Publish a multi-architecture image (amd64 and arm64) to a container registry
 - [x] Add a forecast tool using the NWS `/points` endpoint
 - [x] Expose MCP resources and prompts
-- [ ] Add a Streamable HTTP transport option for remote deployment
+- [x] Add a Streamable HTTP transport option
+- [ ] Add authentication and deploy the HTTP server to the cloud
 
 ## License
 

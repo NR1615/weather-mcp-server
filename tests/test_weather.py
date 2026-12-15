@@ -176,3 +176,53 @@ def test_weather_briefing_mentions_state_and_tools():
     assert "TX" in text
     assert "get_alerts" in text
     assert "get_forecast" in text
+
+
+@pytest.fixture
+def fake_run(monkeypatch):
+    """Replace mcp.run so main() records its arguments instead of starting."""
+    calls = []
+    monkeypatch.setattr(weather.mcp, "run", lambda **kwargs: calls.append(kwargs))
+    for name in ("MCP_TRANSPORT", "HOST", "PORT"):
+        monkeypatch.delenv(name, raising=False)
+    return calls
+
+
+def test_main_defaults_to_stdio(fake_run):
+    weather.main()
+
+    assert fake_run == [{"transport": "stdio"}]
+
+
+def test_main_runs_http_with_host_and_port_from_env(fake_run, monkeypatch):
+    monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("PORT", "9000")
+
+    weather.main()
+
+    assert fake_run == [
+        {"transport": "streamable-http", "host": "0.0.0.0", "port": 9000}
+    ]
+
+
+def test_main_http_uses_safe_defaults(fake_run, monkeypatch):
+    monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
+
+    weather.main()
+
+    assert fake_run == [
+        {"transport": "streamable-http", "host": "127.0.0.1", "port": 8000}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("MCP_TRANSPORT", "carrier-pigeon"), ("PORT", "abc")]
+)
+def test_main_rejects_bad_settings(fake_run, monkeypatch, name, value):
+    monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(SystemExit):
+        weather.main()
+    assert fake_run == []
