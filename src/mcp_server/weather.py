@@ -111,6 +111,25 @@ async def get_forecast(latitude: float, longitude: float) -> str:
     )
 
 
+@mcp.resource("weather://alerts/{state}")
+async def alerts_resource(state: str) -> str:
+    """Active weather alerts for a US state."""
+    return await get_alerts(state)
+
+
+@mcp.prompt()
+def weather_briefing(state: str) -> str:
+    """A friendly daily weather briefing for a US state."""
+    return (
+        f"Give me a short, friendly weather briefing for the US state {state}. "
+        f"First, use get_alerts to check the active weather alerts in {state}. "
+        f"Then find the largest city in {state} and use get_forecast with that "
+        "city's latitude and longitude. "
+        "Summarize the alerts and the forecast in a few sentences. "
+        "If there are severe alerts, mention them first."
+    )
+
+
 def main() -> None:
     """Run the server over stdio (the entry point for the `mcp-server` command)."""
     logger.info("Starting weather server...")

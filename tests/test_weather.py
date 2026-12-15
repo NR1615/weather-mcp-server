@@ -158,3 +158,21 @@ async def test_get_forecast_outside_us(monkeypatch):
 
     with pytest.raises(ToolError):
         await weather.get_forecast(48.85, 2.35)
+
+
+async def test_alerts_resource_reuses_get_alerts(monkeypatch):
+    # ARRANGE: the fake website has no alerts
+    monkeypatch.setattr(weather, "make_nws_request", fake_nws({"features": []}))
+
+    # ACT + ASSERT: the resource gives the same answer as get_alerts
+    assert await weather.alerts_resource("NY") == "No active alerts for NY."
+
+
+def test_weather_briefing_mentions_state_and_tools():
+    # ACT: build the prompt text (no website call, so nothing to fake)
+    text = weather.weather_briefing("TX")
+
+    # ASSERT: it names the state and tells the AI which tools to use
+    assert "TX" in text
+    assert "get_alerts" in text
+    assert "get_forecast" in text

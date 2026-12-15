@@ -13,6 +13,13 @@ Plug it into Claude Desktop, Claude Code, or any MCP client, then ask *"Are ther
 |---|---|---|
 | `get_alerts` | `state`: two-letter US state code (e.g. `CA`) | Every active alert for that state: event, area, severity, description and instructions |
 | `get_forecast` | `latitude`, `longitude` of a US location | The next five forecast periods: temperature, wind and conditions |
+
+### Resources and prompts
+
+| Type | Name | What it provides |
+|---|---|---|
+| Resource | `weather://alerts/{state}` | Active alerts for a state as readable data, which a client can attach as context |
+| Prompt | `weather_briefing(state)` | A ready-made request that has the AI check alerts and the forecast, then write a short briefing |
 | `get_active_alerts_count` | none | Total number of active alerts across the US |
 
 ## How it works
@@ -129,7 +136,7 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that
 
 - [x] Publish a multi-architecture image (amd64 and arm64) to a container registry
 - [x] Add a forecast tool using the NWS `/points` endpoint
-- [ ] Expose MCP resources and prompts
+- [x] Expose MCP resources and prompts
 - [ ] Add a Streamable HTTP transport option for remote deployment
 
 ## License
