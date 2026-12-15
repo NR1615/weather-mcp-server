@@ -76,18 +76,22 @@ Add this to `claude_desktop_config.json`:
 By default the server speaks MCP over stdio, so a client on the same machine starts it. Set `MCP_TRANSPORT=streamable-http` to run it as a long-lived web service that clients reach over the network:
 
 ```bash
-docker run --rm -p 8000:8000 -e MCP_TRANSPORT=streamable-http ghcr.io/nr1615/weather-mcp-server
+docker run --rm -p 8000:8000 \
+  -e MCP_TRANSPORT=streamable-http \
+  -e MCP_API_KEY="$(openssl rand -hex 32)" \
+  ghcr.io/nr1615/weather-mcp-server
 ```
 
-The MCP endpoint is then `http://localhost:8000/mcp`.
+The MCP endpoint is then `http://localhost:8000/mcp`. Clients must send `Authorization: Bearer <MCP_API_KEY>`; requests without it get `401 Unauthorized`. `GET /health` stays public for load-balancer health checks.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `MCP_TRANSPORT` | `stdio` | `stdio` or `streamable-http` |
 | `HOST` | `127.0.0.1` locally, `0.0.0.0` in the image | Address to listen on (HTTP only) |
 | `PORT` | `8000` | Port to listen on (HTTP only) |
+| `MCP_API_KEY` | none (required for HTTP) | Shared secret that clients send as a bearer token. The server refuses to start in HTTP mode without one |
 
-> **Security note:** the HTTP endpoint has no authentication. Keep it on localhost or a private network until auth is added.
+> **Security note:** the API key is compared in constant time and never logged. It's a single shared secret, so treat it like a password, inject it from a secrets manager in production, and rotate it if it leaks. Per-user OAuth 2.1, which the MCP spec defines, is the next step for multi-tenant use.
 
 ### Try it in the MCP Inspector
 
@@ -157,7 +161,8 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that
 - [x] Add a forecast tool using the NWS `/points` endpoint
 - [x] Expose MCP resources and prompts
 - [x] Add a Streamable HTTP transport option
-- [ ] Add authentication and deploy the HTTP server to the cloud
+- [x] Add API key authentication for the HTTP transport
+- [ ] Deploy the HTTP server to AWS ECS Fargate
 
 ## License
 

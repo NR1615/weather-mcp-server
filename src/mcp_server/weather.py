@@ -1,13 +1,17 @@
 """Weather MCP server: exposes US National Weather Service alerts as MCP tools."""
 
+import hmac
 import logging
 import os
 import re
 from typing import Any
 
 import httpx2
+import uvicorn
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 # Logs go to stderr, so they never mix with the MCP messages on stdout.
 logging.basicConfig(level=logging.INFO)
@@ -131,6 +135,50 @@ def weather_briefing(state: str) -> str:
     )
 
 
+@mcp.custom_route("/health", methods=["GET"])
+async def health(request: Request) -> JSONResponse:
+    """Health check for load balancers: always 200 while the server is running."""
+    return JSONResponse({"status": "ok"})
+
+
+class ApiKeyMiddleware:
+    """Let a request in only if it carries the right API key.
+
+    Clients send the key in a header: ``Authorization: Bearer <key>``.
+    The health check stays public so the load balancer can reach it.
+    """
+
+    def __init__(self, app, api_key: str, public_paths=frozenset({"/health"})):
+        self.app = app
+        self.expected = f"Bearer {api_key}".encode()
+        self.public_paths = public_paths
+
+    async def __call__(self, scope, receive, send):
+        # Only check web requests; let startup/shutdown events and public paths through.
+        if scope["type"] != "http" or scope["path"] in self.public_paths:
+            await self.app(scope, receive, send)
+            return
+
+        provided = dict(scope["headers"]).get(b"authorization", b"")
+        # compare_digest takes the same time whether the key is right or wrong,
+        # so attackers can't guess the key one character at a time.
+        if hmac.compare_digest(provided, self.expected):
+            await self.app(scope, receive, send)
+            return
+
+        response = JSONResponse(
+            {"error": "unauthorized"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+        await response(scope, receive, send)
+
+
+def build_http_app(api_key: str, host: str):
+    """The MCP HTTP app, wrapped so every request except /health needs the key."""
+    return ApiKeyMiddleware(mcp.streamable_http_app(host=host), api_key)
+
+
 def main() -> None:
     """Run the server (the entry point for the `mcp-server` command).
 
@@ -141,6 +189,8 @@ def main() -> None:
         HOST           address to listen on for HTTP (default 127.0.0.1;
                        use 0.0.0.0 inside a container)
         PORT           port to listen on for HTTP (default 8000)
+        MCP_API_KEY    secret key clients must send as "Authorization: Bearer <key>"
+                       (required for HTTP)
     """
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
 
@@ -155,8 +205,15 @@ def main() -> None:
             raise SystemExit(f"PORT must be a number, got {port_text!r}")
         port = int(port_text)
 
+        # Fail closed: never serve HTTP without a key.
+        api_key = os.environ.get("MCP_API_KEY", "")
+        if not api_key:
+            raise SystemExit(
+                "MCP_API_KEY must be set when MCP_TRANSPORT=streamable-http"
+            )
+
         logger.info("Starting weather server on http://%s:%d/mcp", host, port)
-        mcp.run(transport="streamable-http", host=host, port=port)
+        uvicorn.run(build_http_app(api_key, host), host=host, port=port)
 
     else:
         raise SystemExit(

@@ -180,10 +180,15 @@ def test_weather_briefing_mentions_state_and_tools():
 
 @pytest.fixture
 def fake_run(monkeypatch):
-    """Replace mcp.run so main() records its arguments instead of starting."""
+    """Replace the real servers so main() records what it would start."""
     calls = []
     monkeypatch.setattr(weather.mcp, "run", lambda **kwargs: calls.append(kwargs))
-    for name in ("MCP_TRANSPORT", "HOST", "PORT"):
+    monkeypatch.setattr(
+        weather.uvicorn,
+        "run",
+        lambda app, **kwargs: calls.append({"transport": "streamable-http", **kwargs}),
+    )
+    for name in ("MCP_TRANSPORT", "HOST", "PORT", "MCP_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     return calls
 
@@ -198,6 +203,7 @@ def test_main_runs_http_with_host_and_port_from_env(fake_run, monkeypatch):
     monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
     monkeypatch.setenv("HOST", "0.0.0.0")
     monkeypatch.setenv("PORT", "9000")
+    monkeypatch.setenv("MCP_API_KEY", "test-key")
 
     weather.main()
 
@@ -208,6 +214,7 @@ def test_main_runs_http_with_host_and_port_from_env(fake_run, monkeypatch):
 
 def test_main_http_uses_safe_defaults(fake_run, monkeypatch):
     monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
+    monkeypatch.setenv("MCP_API_KEY", "test-key")
 
     weather.main()
 
@@ -216,13 +223,80 @@ def test_main_http_uses_safe_defaults(fake_run, monkeypatch):
     ]
 
 
+def test_main_http_refuses_to_start_without_api_key(fake_run, monkeypatch):
+    monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
+
+    with pytest.raises(SystemExit):
+        weather.main()
+    assert fake_run == []
+
+
 @pytest.mark.parametrize(
     ("name", "value"), [("MCP_TRANSPORT", "carrier-pigeon"), ("PORT", "abc")]
 )
 def test_main_rejects_bad_settings(fake_run, monkeypatch, name, value):
     monkeypatch.setenv("MCP_TRANSPORT", "streamable-http")
+    monkeypatch.setenv("MCP_API_KEY", "test-key")
     monkeypatch.setenv(name, value)
 
     with pytest.raises(SystemExit):
         weather.main()
     assert fake_run == []
+
+
+# ---------- HTTP app: health check and API key ----------
+
+API_KEY = "test-secret-key"
+
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "1"},
+    },
+}
+
+MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
+
+
+@pytest.fixture
+def http_client():
+    from starlette.testclient import TestClient
+
+    with TestClient(weather.build_http_app(API_KEY, host="0.0.0.0")) as client:
+        yield client
+
+
+def test_health_endpoint_is_public(http_client):
+    response = http_client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    "auth_header",
+    [None, "Bearer wrong-key", f"Basic {API_KEY}", API_KEY],
+    ids=["missing", "wrong-key", "wrong-scheme", "no-scheme"],
+)
+def test_mcp_rejects_requests_without_the_right_key(http_client, auth_header):
+    headers = dict(MCP_HEADERS)
+    if auth_header is not None:
+        headers["Authorization"] = auth_header
+
+    response = http_client.post("/mcp", json=INITIALIZE, headers=headers)
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_mcp_accepts_the_right_key(http_client):
+    headers = {**MCP_HEADERS, "Authorization": f"Bearer {API_KEY}"}
+
+    response = http_client.post("/mcp", json=INITIALIZE, headers=headers)
+
+    assert response.status_code == 200
+    assert "weather-server" in response.text

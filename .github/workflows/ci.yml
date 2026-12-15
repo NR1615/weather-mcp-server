@@ -46,17 +46,25 @@ jobs:
             | docker run -i --rm weather-mcp \
             | grep '"serverInfo":{"name":"weather-server"'
 
-      - name: Server answers an MCP initialize request over HTTP
+      - name: HTTP mode requires an API key
         run: |
-          docker run -d --name mcp-http -p 8000:8000 -e MCP_TRANSPORT=streamable-http weather-mcp
+          docker run -d --name mcp-http -p 8000:8000 \
+            -e MCP_TRANSPORT=streamable-http -e MCP_API_KEY=ci-test-key weather-mcp
           for i in $(seq 1 20); do
-            curl -s -o /dev/null http://localhost:8000/mcp && break
+            curl -sf http://localhost:8000/health && break
             sleep 1
           done
+          INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+
+          # Without the key: refused
+          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/mcp \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$INIT")
+          test "$status" = "401"
+
+          # With the key: the server answers
           curl -s -X POST http://localhost:8000/mcp \
-            -H 'Content-Type: application/json' \
-            -H 'Accept: application/json, text/event-stream' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            -H 'Authorization: Bearer ci-test-key' \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$INIT" \
             | grep '"serverInfo":{"name":"weather-server"'
           docker rm -f mcp-http
   

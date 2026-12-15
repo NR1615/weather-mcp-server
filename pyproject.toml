@@ -11,6 +11,8 @@ dependencies = [
     "httpx2>=2.18.1",
     "mcp[cli]>=2.0.0",
     "python-dotenv>=1.2.4",
+    "starlette>=1.10.0",
+    "uvicorn>=0.56.0",
 ]
 
 [project.scripts]
