@@ -99,6 +99,30 @@ The MCP endpoint is then `http://localhost:8000/mcp`. Clients must send `Authori
 npx @modelcontextprotocol/inspector docker run -i --rm ghcr.io/nr1615/weather-mcp-server
 ```
 
+## Deployed on AWS ECS Fargate
+
+```mermaid
+flowchart LR
+    C["MCP client<br/>Claude Code · Inspector"]
+
+    subgraph AWS["AWS · us-east-2 · default VPC · public subnets in 3 AZs"]
+        ALB["Application Load Balancer<br/>internet-facing · listener HTTP:80<br/>SG: 80 from anywhere"]
+        TG["Target group<br/>IP targets · port 8000<br/>health check GET /health"]
+        T["ECS service → Fargate task<br/>0.25 vCPU · 512 MB<br/>SG: 8000 from the ALB SG only"]
+        SM[("Secrets Manager<br/>API key")]
+        CW[("CloudWatch Logs")]
+    end
+
+    GH[("ghcr.io<br/>container image")]
+    NWS["api.weather.gov"]
+
+    C -- "Authorization: Bearer key" --> ALB --> TG --> T
+    GH -. "image pull at start" .-> T
+    SM -. "MCP_API_KEY via valueFrom" .-> T
+    T -. "logs" .-> CW
+    T -- "HTTPS" --> NWS
+```
+
 ## The Docker image
 
 The [Dockerfile](Dockerfile) follows production practices:
@@ -162,7 +186,11 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) that
 - [x] Expose MCP resources and prompts
 - [x] Add a Streamable HTTP transport option
 - [x] Add API key authentication for the HTTP transport
-- [ ] Deploy the HTTP server to AWS ECS Fargate
+- [x] Deploy the HTTP server to AWS ECS Fargate behind an Application Load Balancer
+- [ ] Define the AWS infrastructure as code with AWS CDK
+- [ ] Serve over HTTPS (Route 53 domain, ACM certificate, HTTPS listener)
+- [ ] Push to private ECR from CI with GitHub OIDC, and deploy automatically
+- [ ] Scale beyond one task (sticky sessions or stateless MCP mode)
 
 ## License
 
